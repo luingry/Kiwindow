@@ -20,9 +20,9 @@ Both host the same view and use the SwissTechKnife design system, so they look a
 
 ## Engine in short
 
-- **Capture** enumerates visible top-level windows in z-order, skipping tool windows, owned popups and cloaked windows, and records the process command line (files it opened) and Explorer folders (Shell COM).
-- **Restore** (`Restorer`): windows already open are matched (same process, stable class, title or folder) and moved with `SWP_ASYNCWINDOWPOS` or a single `SetWindowPlacement`; missing programs are launched with `CreateProcess` + `STARTUPINFO` position hints; a `SetWinEventHook` loop places new windows the moment they show and corrects apps that move themselves; z-order is applied in one `DeferWindowPos` batch.
-- **Profiles** are one JSON file each in `%LOCALAPPDATA%\Kiwindow\profiles`, named `<name>_<yyyy-MM-dd_HH-mm-ss>.json`. The format (Portuguese keys) is the original LayoutJanelas one and stays compatible. Engine identifiers are Portuguese for the same reason; new code is English.
+- **Capture** enumerates visible top-level windows in z-order, skipping tool windows, owned popups and cloaked windows, and records the process arguments (files it opened) and Explorer folders (Shell COM). Process paths are cached for one enumeration only, because Windows reuses process ids.
+- **Restore** (`Restorer`): windows already open are matched (same process, stable class, title or folder) and moved with `SWP_ASYNCWINDOWPOS` or a single `SetWindowPlacement`; missing programs are launched with `CreateProcess` + `STARTUPINFO` position hints; a `SetWinEventHook` loop places new windows the moment they show and corrects apps that move themselves; z-order is applied in one `DeferWindowPos` batch. One restore runs at a time per process (`Restorer.RunAsync` returns null when busy), and the module cancels it on `Dispose`.
+- **Profiles** are one JSON file each in `%LOCALAPPDATA%\Kiwindow\profiles`, named `<name>_<yyyy-MM-dd_HH-mm-ss>.json`. The format (Portuguese keys) is the original LayoutJanelas one and stays compatible. A save replaces the file through `.tmp` and `.bak`; `LoadAll` puts back a profile that an interrupted save left only in one of them. Showing a profile reads local drives only. Engine identifiers are Portuguese for the same reason; new code is English.
 
 ## Environment variables
 

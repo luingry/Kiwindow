@@ -13,6 +13,8 @@ namespace Kiwindow.Engine
     // Lê e grava os perfis (um .json cada) no formato original do LayoutJanelas, mantido por compatibilidade
     public static class ProfileStore
     {
+        const string TempSuffix = ".tmp", BackupSuffix = ".bak";
+
         static readonly Regex Sufixo = new Regex(@"^(?:(.*)_)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})$");
 
         public static string Pasta => Paths.Profiles;
@@ -21,6 +23,7 @@ namespace Kiwindow.Engine
         {
             var res = new List<Profile>();
             if (!Directory.Exists(Pasta)) return res;
+            RecoverInterruptedSaves();
             foreach (var f in new DirectoryInfo(Pasta).GetFiles("*.json").OrderByDescending(f => f.LastWriteTime))
             {
                 try { res.Add(Load(f.FullName)); } catch { /* arquivo corrompido: ignora */ }
@@ -66,7 +69,6 @@ namespace Kiwindow.Engine
                     Titulo = Str(j, "Titulo"),
                     Classe = Str(j, "Classe"),
                     Executavel = Str(j, "Executavel"),
-                    LinhaComando = Str(j, "LinhaComando"),
                     Argumentos = Str(j, "Argumentos"),
                     Arquivos = Strings(j, "Arquivos"),
                     PastasExplorer = Strings(j, "PastasExplorer"),
@@ -118,7 +120,7 @@ namespace Kiwindow.Engine
                 ["Janelas"] = p.Janelas.Select(j => (object)new Dictionary<string, object>
                 {
                     ["OrdemZ"] = j.OrdemZ, ["Titulo"] = j.Titulo, ["Classe"] = j.Classe, ["Processo"] = j.Processo,
-                    ["Executavel"] = j.Executavel, ["LinhaComando"] = j.LinhaComando, ["Argumentos"] = j.Argumentos,
+                    ["Executavel"] = j.Executavel, ["Argumentos"] = j.Argumentos,
                     ["Arquivos"] = j.Arquivos.Cast<object>().ToList(), ["PastasExplorer"] = j.PastasExplorer.Cast<object>().ToList(),
                     ["Maximizada"] = j.Maximizada, ["SempreVisivel"] = j.SempreVisivel,
                     ["X"] = j.X, ["Y"] = j.Y, ["Largura"] = j.Largura, ["Altura"] = j.Altura,
@@ -133,18 +135,68 @@ namespace Kiwindow.Engine
 
             var sb = new StringBuilder();
             Write(sb, root, 0);
-            var tmp = destino + ".tmp";
-            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(true));
-            if (File.Exists(destino)) File.Delete(destino);
-            File.Move(tmp, destino);
-            if (p.Arquivo != null && !string.Equals(p.Arquivo, destino, StringComparison.OrdinalIgnoreCase) && File.Exists(p.Arquivo))
-                File.Delete(p.Arquivo);
+            // At every moment a complete copy is on disk: the old file, the new one, or both.
+            var tmp = destino + TempSuffix;
+            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(true)))
+            {
+                writer.Write(sb.ToString());
+                writer.Flush();
+                stream.Flush(true);
+            }
+            if (File.Exists(destino)) File.Replace(tmp, destino, destino + BackupSuffix, true);
+            else File.Move(tmp, destino);
+            TryDelete(destino + BackupSuffix);
+            if (p.Arquivo != null && !string.Equals(p.Arquivo, destino, StringComparison.OrdinalIgnoreCase)) Remove(p.Arquivo);
             p.Arquivo = destino;
         }
 
         public static void Delete(Profile p)
         {
-            if (p.Arquivo != null && File.Exists(p.Arquivo)) File.Delete(p.Arquivo);
+            if (p.Arquivo != null) Remove(p.Arquivo);
+        }
+
+        // Leftovers go first: once the profile is gone they would bring it back
+        static void Remove(string path)
+        {
+            TryDelete(path + TempSuffix);
+            TryDelete(path + BackupSuffix);
+            if (File.Exists(path)) File.Delete(path);
+        }
+
+        static void TryDelete(string path)
+        {
+            try { File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // A save cut short (crash, power loss) can leave a profile only as its .tmp or .bak: puts back the newest complete one
+        static void RecoverInterruptedSaves()
+        {
+            var targets = Directory.GetFiles(Pasta)
+                .Where(f => f.EndsWith(".json" + TempSuffix, StringComparison.OrdinalIgnoreCase) || f.EndsWith(".json" + BackupSuffix, StringComparison.OrdinalIgnoreCase))
+                .Select(f => f.Substring(0, f.Length - TempSuffix.Length))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var target in targets)
+            {
+                try
+                {
+                    if (File.Exists(target)) continue;
+                    var tmp = target + TempSuffix;
+                    // The standalone app and the module share the folder: the other one may be saving right now
+                    if (File.Exists(tmp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(tmp) < TimeSpan.FromSeconds(5)) continue;
+                    var complete = new[] { tmp, target + BackupSuffix }.FirstOrDefault(IsComplete);
+                    if (complete != null) File.Move(complete, target);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        static bool IsComplete(string path)
+        {
+            try { return File.Exists(path) && Load(path) != null; } catch { return false; }
         }
 
         public static string NomeArquivo(string nome, string carimbo)

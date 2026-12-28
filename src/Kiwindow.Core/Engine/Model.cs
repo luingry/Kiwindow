@@ -45,7 +45,6 @@ namespace Kiwindow.Engine
         public string Classe { get; set; }
         public string Processo { get; set; }
         public string Executavel { get; set; }
-        public string LinhaComando { get; set; }
         public string Argumentos { get; set; }
         public List<string> Arquivos { get; set; } = new List<string>();
         public List<string> PastasExplorer { get; set; } = new List<string>();

@@ -32,6 +32,9 @@ namespace Kiwindow.Ui
 
         /// <summary>Executable for the "copy shortcut command" item; null hides the item.</summary>
         public string CommandExecutable { get; set; }
+
+        /// <summary>Cancelled when the host closes the view for good; ends a running restore.</summary>
+        public CancellationToken Stop { get; set; }
     }
 
     public partial class KiwindowView : UserControl
@@ -39,6 +42,7 @@ namespace Kiwindow.Ui
         static readonly ConcurrentDictionary<string, ImageSource> Icons = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 
         readonly ViewOptions _options;
+        internal ViewOptions Options => _options;
         readonly ObservableCollection<Profile> _profiles = new ObservableCollection<Profile>();
         readonly DispatcherTimer _toastTimer = new DispatcherTimer();
         ObservableCollection<WindowEntry> _windows = new ObservableCollection<WindowEntry>();
@@ -349,7 +353,8 @@ namespace Kiwindow.Ui
                     Nome = _current.Nome, Monitores = _current.Monitores,
                     Janelas = _windows.Select((w, i) => { var c = w.Clone(); c.OrdemZ = i; return c; }).ToList(),
                 };
-                var r = await Restorer.RunAsync(snapshot);
+                var r = await Restorer.RunAsync(snapshot, _options.Stop);
+                if (r == null) { ShowToast(Strings.Get("Toast.ApplyBusy"), null, ToastKind.Warning); return; }
                 var parts = new List<string>();
                 if (r.JaAbertas > 0) parts.Add(Strings.Format("Toast.AlreadyOpen", r.JaAbertas));
                 if (r.Abertas > 0) parts.Add(Strings.Format("Toast.Opened", r.Abertas));
@@ -358,6 +363,7 @@ namespace Kiwindow.Ui
                 ShowToast(Strings.Format("Toast.Applied", r.Posicionadas, r.Total, r.Segundos), body,
                           r.Posicionadas == r.Total ? ToastKind.Success : ToastKind.Warning);
             }
+            catch (OperationCanceledException) { }   // the view is closing
             catch (Exception ex) { ShowToast(Strings.Get("Toast.ApplyFailed"), ex.Message, ToastKind.Error); }
             finally
             {
@@ -519,11 +525,15 @@ namespace Kiwindow.Ui
             });
         }
 
+        /// <summary>Showing a profile only looks at local drives (C:\...), never at the network.</summary>
+        internal static bool IsLocalPath(string path) =>
+            path.Length > 2 && (path[0] | 0x20) >= 'a' && (path[0] | 0x20) <= 'z' && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+
         static ImageSource ExtractIcon(string exe)
         {
             try
             {
-                if (!File.Exists(exe)) return null;
+                if (!IsLocalPath(exe) || !File.Exists(exe)) return null;
                 using (var ico = System.Drawing.Icon.ExtractAssociatedIcon(exe))
                 {
                     if (ico == null) return null;

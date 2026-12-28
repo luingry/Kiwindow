@@ -16,6 +16,11 @@ Known problems and how they were fixed. Check here before debugging something ne
 - **Cause (design):** both read `%LOCALAPPDATA%\Kiwindow\profiles`; the module does not use the host `DataDirectory` on purpose, so profiles are shared.
 - **Note:** for isolated tests set `KIWINDOW_HOME`.
 
+## A window is saved with the path of another program
+- **Symptom:** after days without restarting Windows, a captured window is not recognized on restore, or another program opens in its place.
+- **Cause:** the process id → path cache lived as long as the app, and Windows gives the id of a closed process to a new one.
+- **Fix:** `WindowList.Visible` clears the cache, so it is valid for one enumeration only.
+
 ---
 
 ## Legacy (LayoutJanelas, the PowerShell/WPF predecessor)

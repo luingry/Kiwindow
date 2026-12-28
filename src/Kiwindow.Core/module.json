@@ -1,12 +1,21 @@
 {
   "id": "kiwindow",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "entryAssembly": "Kiwindow.Core.dll",
   "entryType": "Kiwindow.KiwindowModule",
   "sdkVersion": 1,
   "activation": "onDemand",
   "loadMode": "memory",
   "releaseNotes": [
+    {
+      "version": "1.0.1",
+      "notes": [
+        "Capturing always records the right program for each window, even after Windows has been on for days.",
+        "A layout survives a crash or power loss while it is being saved.",
+        "Only one layout is applied at a time, whether you start it from the page or the notification-area menu.",
+        "Profiles no longer keep the full command line of each program, only what is needed to reopen it. Existing profiles are cleaned up the next time you save them."
+      ]
+    },
     {
       "version": "1.0.0",
       "notes": [
