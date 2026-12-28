@@ -60,3 +60,14 @@ jobs:
           $notes += "`n`n**Download:** ``Kiwindow-$version-setup.exe`` (Windows 10/11, no admin rights needed).`nSwissTechKnife users: install **Kiwindow** from the Modules page instead."
           gh release create $tag $setup $zip --target $env:GITHUB_SHA --title "Kiwindow $version" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish $tag." }
+
+  # Only the 3 most recent releases stay on GitHub: rule and script in the SwissTechKnife repository
+  # (docs/MODULES.md, "Releases kept").
+  prune:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: luingry/SwissTechKnife/.github/actions/prune-releases@main
