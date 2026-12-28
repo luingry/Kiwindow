@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/luingry/Kiwindow/releases/latest"><img src="https://img.shields.io/github/v/release/luingry/Kiwindow?style=flat-square&label=release&color=8CC63F" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/SwissTechKnife-module-E8743C?style=flat-square" alt="Also a SwissTechKnife module" />
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10 | 11" />
   <img src="https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?style=flat-square" alt=".NET Framework 4.8" />
   <img src="https://img.shields.io/badge/languages-English%20%7C%20Portugu%C3%AAs-555?style=flat-square" alt="English | Português" />
