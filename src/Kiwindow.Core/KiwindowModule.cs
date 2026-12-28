@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using Kiwindow.Engine;
@@ -19,9 +20,12 @@ namespace Kiwindow
     {
         const int TrayProfiles = 8;
 
+        readonly CancellationTokenSource _stop = new CancellationTokenSource();
         IModuleContext _context;
         KiwindowView _view;
-        bool _busy;
+        bool _capturing;
+
+        bool Busy => _capturing || Restorer.IsRunning;
 
         public void Initialize(IModuleContext context)
         {
@@ -31,18 +35,18 @@ namespace Kiwindow
 
         public FrameworkElement CreateView()
         {
-            _view = new KiwindowView(new ViewOptions());
+            _view = new KiwindowView(new ViewOptions { Stop = _stop.Token });
             return _view;
         }
 
         public IEnumerable<Control> CreateTrayMenuItems()
         {
             var items = new List<Control>();
-            var capture = new MenuItem { Header = Strings.Get("Tray.Capture"), IsEnabled = !_busy };
+            var capture = new MenuItem { Header = Strings.Get("Tray.Capture"), IsEnabled = !Busy };
             SdkUi.SetIcon(capture, char.ConvertFromUtf32(0xE722));   // Camera
             capture.Click += async (s, e) =>
             {
-                _busy = true;
+                _capturing = true;
                 try
                 {
                     var p = await KiwindowView.OnSta(() => Capture.Take(KiwindowView.DefaultName()));
@@ -55,7 +59,7 @@ namespace Kiwindow
                     _context.Log.Error("Capture failed", ex);
                     _context.Notify(Strings.Get("Toast.CaptureFailed"), NotificationKind.Error);
                 }
-                finally { _busy = false; }
+                finally { _capturing = false; }
             };
             items.Add(capture);
 
@@ -65,30 +69,38 @@ namespace Kiwindow
             if (profiles.Count > 0) items.Add(new Separator());
             foreach (var profile in profiles)
             {
-                var item = new MenuItem { Header = Strings.Format("Tray.Apply", profile.Nome), IsEnabled = !_busy };
+                var item = new MenuItem { Header = Strings.Format("Tray.Apply", profile.Nome), IsEnabled = !Busy };
                 SdkUi.SetIcon(item, char.ConvertFromUtf32(0xE768));  // Play
                 var target = profile;
                 item.Click += async (s, e) =>
                 {
-                    _busy = true;
                     try
                     {
-                        var r = await Restorer.RunAsync(target);
+                        var r = await Restorer.RunAsync(target, _stop.Token);
+                        if (r == null)
+                        {
+                            _context.Notify(Strings.Get("Toast.ApplyBusy"), NotificationKind.Info);
+                            return;
+                        }
                         _context.Notify(Strings.Format("Tray.Applied", target.Nome, r.Posicionadas, r.Total),
                                         r.Posicionadas == r.Total ? NotificationKind.Success : NotificationKind.Warning);
                     }
+                    catch (OperationCanceledException) { }   // the module is closing
                     catch (Exception ex)
                     {
                         _context.Log.Error("Apply failed", ex);
                         _context.Notify(Strings.Get("Toast.ApplyFailed"), NotificationKind.Error);
                     }
-                    finally { _busy = false; }
                 };
                 items.Add(item);
             }
             return items;
         }
 
-        public void Dispose() => _view = null;
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _view = null;
+        }
     }
 }

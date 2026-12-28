@@ -21,7 +21,8 @@ namespace Kiwindow.Engine
         static readonly HashSet<string> ClassesIgnoradas = new HashSet<string>
             { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow" };
 
-        static readonly Dictionary<uint, string> CacheExe = new Dictionary<uint, string>();
+        // Valid for one enumeration only: Windows gives the id of a closed process to a new one
+        internal static readonly Dictionary<uint, string> CacheExe = new Dictionary<uint, string>();
 
         // Filtro barato usado também pelos eventos: janela "de usuário" de nível superior
         public static bool IsAppWindow(IntPtr h, bool incluirMinimizadas)
@@ -57,6 +58,7 @@ namespace Kiwindow.Engine
         // Janelas de nível superior na ordem z (primeira = topo)
         public static List<LiveWindow> Visible(bool incluirMinimizadas)
         {
+            lock (CacheExe) CacheExe.Clear();
             var handles = new List<IntPtr>(256);
             Native.EnumWindows((h, l) => { handles.Add(h); return true; }, IntPtr.Zero);
             var res = new List<LiveWindow>();
@@ -105,8 +107,6 @@ namespace Kiwindow.Engine
             catch { }
             return m;
         }
-
-        public static void ForgetPid(uint pid) { lock (CacheExe) CacheExe.Remove(pid); }
 
         // ---------------------------------------------------------------- utilidades de texto
 

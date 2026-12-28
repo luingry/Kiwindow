@@ -49,6 +49,8 @@ namespace Kiwindow.Tests
             if (Ui.Strings.Language != Ui.Strings.PortugueseBrazil) throw new Exception("host language not followed");
 
             var page = module.CreateView();
+            var stop = ((Ui.KiwindowView)page).Options.Stop;
+            if (!stop.CanBeCanceled || stop.IsCancellationRequested) throw new Exception("page must follow the module's lifetime");
             page.Measure(new Size(1200, 800));
             page.Arrange(new Rect(0, 0, 1200, 800));
             page.UpdateLayout();
@@ -57,6 +59,7 @@ namespace Kiwindow.Tests
             var tray = ((IModuleTrayMenu)module).CreateTrayMenuItems().ToList();
             if (tray.Count == 0) throw new Exception("tray menu is empty");
             module.Dispose();
+            if (!stop.IsCancellationRequested) throw new Exception("closing the module must end a running restore");
             Ui.Strings.SetLanguage("en");
         }
     }

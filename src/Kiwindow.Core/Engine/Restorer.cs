@@ -43,7 +43,10 @@ namespace Kiwindow.Engine
             public bool SemConteudo => Pasta == null && S.Arquivos.Count == 0;
         }
 
+        static int _running;
+
         readonly Profile _p;
+        readonly CancellationToken _cancel;
         readonly List<Item> _itens = new List<Item>();
         readonly HashSet<IntPtr> _usadas = new HashSet<IntPtr>();
         readonly HashSet<IntPtr> _antes = new HashSet<IntPtr>();
@@ -57,25 +60,39 @@ namespace Kiwindow.Engine
         dynamic _shell;
         string _motivo = "";
 
-        Restorer(Profile p) { _p = p; }
+        Restorer(Profile p, CancellationToken cancel) { _p = p; _cancel = cancel; }
 
-        public static Task<RestoreResult> RunAsync(Profile p)
+        /// <summary>True while a restore runs, whoever asked for it (the page or the tray menu).</summary>
+        public static bool IsRunning => Volatile.Read(ref _running) != 0;
+
+        /// <summary>Restores on a thread of its own. The result is null, and nothing happens, when another restore is still running.</summary>
+        public static Task<RestoreResult> RunAsync(Profile p, CancellationToken cancel) => RunExclusive(() => new Restorer(p, cancel).Run());
+
+        internal static Task<RestoreResult> RunExclusive(Func<RestoreResult> restore)
         {
+            if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return Task.FromResult<RestoreResult>(null);
             var tcs = new TaskCompletionSource<RestoreResult>();
             var t = new Thread(() =>
             {
-                try { tcs.SetResult(new Restorer(p).Run()); }
-                catch (Exception ex) { tcs.SetException(ex); }
+                RestoreResult result = null;
+                Exception error = null;
+                try { result = restore(); }
+                catch (Exception ex) { error = ex; }
+                Volatile.Write(ref _running, 0);
+                if (error is OperationCanceledException) tcs.SetCanceled();
+                else if (error != null) tcs.SetException(error);
+                else tcs.SetResult(result);
             }) { IsBackground = true, Name = "Restauracao" };
             t.SetApartmentState(ApartmentState.STA);   // COM do Shell (pastas do Explorer)
             t.Start();
             return tcs.Task;
         }
 
-        public static RestoreResult Run(Profile p) => new Restorer(p).Run();
+        public static RestoreResult Run(Profile p) => new Restorer(p, CancellationToken.None).Run();
 
         RestoreResult Run()
         {
+            _cancel.ThrowIfCancellationRequested();
             var sw = Stopwatch.StartNew();
             _monitores = WindowList.Monitors();
             foreach (var s in _p.Janelas.OrderBy(j => j.OrdemZ))
@@ -114,6 +131,7 @@ namespace Kiwindow.Engine
             Native.AllowSetForegroundWindow(-1);
             foreach (var it in _itens.Where(i => i.H == IntPtr.Zero))
             {
+                _cancel.ThrowIfCancellationRequested();
                 if (Lancar(it)) { it.Lancada = true; _r.Abertas++; Log($"lançado '{it.S.Titulo}' pid={it.Pid}"); }
                 else { it.Falhou = true; _r.Avisos.Add($"Não dá para reabrir: [{it.S.Processo}] {it.S.Titulo}"); }
             }
@@ -374,6 +392,7 @@ namespace Kiwindow.Engine
                 var proximaVarredura = DateTime.UtcNow;
                 while (true)
                 {
+                    _cancel.ThrowIfCancellationRequested();
                     Native.MsgWaitForMultipleObjects(0, null, false, 30, 0x04FF /*QS_ALLINPUT*/);
                     while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1))
                     {

@@ -35,7 +35,7 @@ namespace Kiwindow.Engine
                 {
                     OrdemZ = ordem++,
                     Titulo = v.Titulo, Classe = v.Classe, Processo = v.Processo, Executavel = v.Exe,
-                    LinhaComando = linha, Argumentos = args,
+                    Argumentos = args,
                     Arquivos = WindowList.FilesInArgs(args),
                     PastasExplorer = pastas != null && pastas.TryGetValue(v.Handle, out var l) ? l.ToList() : new System.Collections.Generic.List<string>(),
                     Maximizada = v.Maximizada, SempreVisivel = v.Topmost,

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Kiwindow version: single source of truth for the app, the installer, module.json and the module package. -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
